@@ -49,7 +49,7 @@ body:not([data-t=lista]) #pl,body:not([data-t=cat]) #pc,body:not([data-t=fav]) #
 </style>
 <main class="in" id="panes">
 <section class="pane" id="pl" aria-label="Lista">
- <form class="box y" id="quien" hidden><label for="nom"><strong>¿Quién eres?</strong> Así se ve quién añade cada cosa.</label><div class="ln"><input id="nom" maxlength="20" autocomplete="given-name" placeholder="Tu nombre"><button class="b p">Guardar</button></div></form>
+ <form class="box y" id="quien" hidden><label for="nom" id="nomt"><strong>¿Quién eres?</strong> Así se ve quién añade cada cosa.</label><div class="row" id="nombres" hidden></div><div class="ln"><input id="nom" maxlength="20" autocomplete="given-name" placeholder="Tu nombre"><button class="b p">Guardar</button></div></form>
  <div class="addb"><input id="add" type="text" role="combobox" aria-expanded="false" aria-controls="sug" autocomplete="off" enterkeyhint="done" maxlength="100" placeholder="Añadir: pan, leche, tomates…" aria-label="Añadir producto"><ul class="sug" id="sug" role="listbox" hidden></ul></div>
  <div class="chips" id="fs" role="group" aria-label="Filtrar por supermercado"></div>
  <div id="ls"></div>
@@ -137,6 +137,13 @@ const mismo=x=>items().find(y=>!y.d&&norm(y.n)===norm(x.n)&&y.s===x.s&&(y.c||'')
 const pon=(id,x)=>{const{id:_,i:__,...v}=x;store.put('i',id,v)};
 function anadir(x,mudo){if(!store)return toast('La lista aún se está abriendo');const y=mismo(x);if(y){pon(y.id,{...y,q:Math.min(99,y.q+1)});if(!mudo)toast(`${x.n}: ahora ${y.q+1}`)}
  else{const id=rid(12);pon(id,{n:x.n.slice(0,100),s:x.s,a:x.a,q:1,c:x.c||'',m:(x.m||'').slice(0,80),d:0,by:yo,t:Date.now()});if(!mudo)toast('Añadido: '+x.n,'Deshacer',()=>store.put('i',id,null))}}
+// Las personas se guardan junto al historial (campo u) para no tener que cambiar las reglas de Firebase
+const hist=()=>Object.values(T.h).filter(x=>x&&x.n&&!x.u),gente=()=>Object.values(T.h).filter(x=>x&&x.n&&x.u).sort((a,b)=>a.n.localeCompare(b.n,'es')),uk=n=>hk(n,'persona');
+function soy(n){n=n.trim().slice(0,20);if(!n)return;const y=T.h[uk(n)];yo=y?.u?y.n:n;LS.s('yo',yo);if(listo&&!y)store.put('h',uk(n),{n:yo,u:1,t:Date.now()});LS.s('reg',enlace||modo);quien();pintaGente();toast('Hola, '+yo)}
+function pintaGente(){const G=gente(),k=document.activeElement?.dataset?.k;
+ $('nombres').hidden=!G.length;$('nombres').replaceChildren(...G.map(x=>el('button',{type:'button',className:'b','data-k':'n'+x.n,onclick:()=>soy(x.n)},x.n)));$('nom').placeholder=G.length?'Otro nombre':'Tu nombre';
+ const c=$('gente');if(!c)return;c.replaceChildren(...G.map(x=>{const mio=norm(x.n)===norm(yo);return el('div',{className:'it',style:'min-height:56px;gap:8px'},el('span',{className:'g1'},el('strong',{},x.n),mio&&el('small',{},'Eres tú, en este móvil')),!mio&&el('button',{className:'b',type:'button','data-k':'g'+x.n,onclick:()=>soy(x.n)},'Soy yo'),el('button',{className:'ed',type:'button','data-k':'q'+x.n,'aria-label':'Quitar a '+x.n,onclick(){store.put('h',uk(x.n),null);toast('Quitado: '+x.n,'Deshacer',()=>store.put('h',uk(x.n),x))}},'×'))}));
+ if(k)c.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus()}
 const favs=()=>Object.values(T.f).filter(x=>x&&x.n).map(x=>({s:4,a:22,...x})),fk=x=>hk(x.n,x.s+'|'+(x.c||'')),esFav=x=>!!T.f[fk(x)]?.n;
 function favorito(x){if(!store)return toast('La lista aún se está abriendo');const k=fk(x),v=T.f[k];if(v?.n){store.put('f',k,null);toast('Quitado de favoritos: '+x.n,'Deshacer',()=>store.put('f',k,v))}
  else{store.put('f',k,{n:x.n.slice(0,100),s:x.s,a:x.a,c:x.c||'',m:(x.m||'').slice(0,80),by:yo,t:Date.now()});toast('Guardado en favoritos: '+x.n)}}
@@ -165,12 +172,12 @@ function pinta(){const k=document.activeElement?.dataset?.k,L=items(),cnt=s=>L.f
  for(const s of[...new Set(ab.map(x=>x.s))]){const sec=el('div',{className:'sec'},el('h3',{},S[s]));let p=-1;for(const x of ab.filter(x=>x.s===s)){if(x.a!==p){p=x.a;sec.append(el('small',{className:'ps'},A[p]||'Otros'))}sec.append(fila(x))}out.push(sec)}
  if(!ab.length)out.push(el('div',{className:'sec'},el('h3',{},ok.length?'Todo en el carro':listo?'No falta nada':'Abriendo la lista…'),el('p',{style:'margin-top:10px'},listo?(ok.length?'Cuando termines la compra, vacía el carro.':'Escribe arriba lo que necesites o toca algo de aquí abajo.'):'')));
  const en=new Set(L.filter(x=>!x.d).map(x=>norm(x.n)));
- let H=Object.values(T.h).filter(h=>h&&h.n&&!en.has(norm(h.n))&&(fil<0||h.s===fil||h.s===4)).sort((a,b)=>b.k-a.k||b.t-a.t).slice(0,12);const pri=!Object.keys(T.h).length;
+ let H=hist().filter(h=>!en.has(norm(h.n))&&(fil<0||h.s===fil||h.s===4)).sort((a,b)=>b.k-a.k||b.t-a.t).slice(0,12);const pri=!hist().length;
  if(pri)H=['Leche entera','Huevos','Barra de pan','Tomates','Plátanos','Patatas','Cebollas','Aceite de oliva','Pechuga de pollo','Arroz','Papel higiénico','Agua mineral'].map(n=>BAS.find(b=>b.n===n)).filter(b=>b&&!en.has(norm(b.n)));
  if(listo&&H.length)out.push(el('div',{className:'sec'},el('h3',{},pri?'Para empezar':'Lo que soléis comprar'),el('div',{className:'chips'},...H.map(h=>el('button',{'data-k':'h'+h.n+h.s,onclick:()=>anadir(h)},'+ '+h.n)))));
  if(ok.length)out.push(el('div',{className:'sec'},el('h3',{},`En el carro (${ok.length})`),...ok.map(fila),el('div',{style:'margin-top:14px'},el('button',{className:'b p','data-k':'vac',onclick:vaciar},'Vaciar el carro'))));
  $('ls').replaceChildren(...out);if(k)$('ls').querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
- marcas();pintaFav()}
+ marcas();pintaFav();pintaGente()}
 function editar(x){const n=el('input',{id:'en',value:x.n,maxLength:100}),nt=el('input',{id:'et',value:x.nt||'',maxLength:80,placeholder:'Por ejemplo: maduros, 2 kg'}),s=el('select',{id:'es'},...S.map((t,i)=>new Option(t,i,false,i===x.s))),a=el('select',{id:'ea'},...A.map((t,i)=>new Option(t,i,false,i===x.a)));
  const lab=(t,c)=>el('label',{},el('small',{},t),c);
  abre(el('form',{className:'db',onsubmit(e){e.preventDefault();pon(x.id,{...(items().find(y=>y.id===x.id)||x),n:n.value.trim()||x.n,nt:nt.value.trim(),s:+s.value,a:+a.value,c:+s.value===x.s?x.c:''});$('d').close()}},el('div',{className:'ln',style:'align-items:center'},el('h2',{},'Editar'),estrella(x)),lab('Producto',n),lab('Nota',nt),lab('Supermercado',s),lab('Pasillo',a),
@@ -185,7 +192,7 @@ const busca=(raw,s,a)=>{const w=raw.split(/\s+/).filter(Boolean);const R=D.filte
 let SG=[],on=-1;
 function sugiere(){const v=$('add').value.trim(),raw=norm(v),w=raw.split(/\s+/);if(!raw){SG=[];cierra();return}
  const s=fil>=0&&fil<4?fil:-1,vis=new Set(),de=(L,n)=>L.filter(x=>w.every(z=>norm(x.n).includes(z))&&!vis.has(norm(x.n)+x.s)).sort((x,y)=>punt(norm(x.n),raw,w)-punt(norm(y.n),raw,w)).slice(0,n).map(x=>(vis.add(norm(x.n)+x.s),x));
- const h=[...de(favs(),4),...de(Object.values(T.h).filter(x=>x&&x.n),3)],b=de(BAS,4),R=raw.length>1?busca(raw,s,-1):[],c=R.filter(r=>r[0]!==4).slice(0,14).map(prod).filter(x=>!vis.has(norm(x.n)+x.s));
+ const h=[...de(favs(),4),...de(hist(),3)],b=de(BAS,4),R=raw.length>1?busca(raw,s,-1):[],c=R.filter(r=>r[0]!==4).slice(0,14).map(prod).filter(x=>!vis.has(norm(x.n)+x.s));
  const ig=[...h,...b].some(x=>norm(x.n)===raw&&x.s===4);SG=[...h,...b,...(ig?[]:[{n:v[0].toUpperCase()+v.slice(1),s:s<0?4:s,a:R[0]&&R[0].p<3?R[0][1]:22,c:'',m:'Añadir tal cual'}]),...c];on=-1;
  $('sug').replaceChildren(...SG.map((x,j)=>el('li',{role:'presentation'},el('button',{type:'button',role:'option',id:'o'+j,tabIndex:-1,onclick:()=>elige(x)},mini(x),el('span',{className:'g1'},el('strong',{},x.n),el('small',{},[S[x.s],x.m,x.kc!=null&&es(x.kc,0)+' kcal/100 g'].filter(Boolean).join(' · ')))))));$('sug').hidden=false;$('add').setAttribute('aria-expanded','true')}
 const cierra=()=>{$('sug').hidden=true;$('add').setAttribute('aria-expanded','false');$('add').removeAttribute('aria-activedescendant')};
@@ -228,7 +235,7 @@ const REGLAS=`{
 }`;
 const leeHash=h=>{const m=/#?([a-z0-9-]+(?:\.[a-z0-9-]+)?)_([a-z0-9]{20,40})$/.exec(h||'');return m&&{h:m[1],host:m[1].includes('.')?m[1]+'.firebasedatabase.app':m[1]+'.firebaseio.com',id:m[2]}};
 const leeUrl=u=>{const m=/([a-z0-9-]+)(?:\.([a-z0-9-]+)\.firebasedatabase\.app|\.firebaseio\.com)/i.exec(u.trim());return m&&(m[1]+(m[2]?'.'+m[2]:'')).toLowerCase()};
-const hnom=()=>el('form',{className:'box',onsubmit(e){e.preventDefault();yo=$('nom2').value.trim();LS.s('yo',yo);quien();toast(yo?'Hola, '+yo:'Nombre borrado')}},el('label',{htmlFor:'nom2'},'Tu nombre en este móvil'),el('div',{className:'ln'},el('input',{id:'nom2',value:yo,maxLength:20}),el('button',{className:'b p'},'Guardar')));
+const hnom=()=>el('form',{className:'box',onsubmit(e){e.preventDefault();soy($('nom2').value);$('nom2').value=''}},el('h2',{},'Quién usa la lista'),el('div',{id:'gente'}),el('label',{htmlFor:'nom2'},'Añadir a alguien en este móvil'),el('div',{className:'ln'},el('input',{id:'nom2',maxLength:20,placeholder:'Nombre',autocomplete:'off'}),el('button',{className:'b p'},'Guardar')));
 function fam(){const F=[hnom()];
  if(modo==='claude')F.push(el('div',{className:'box y'},el('h2',{},'Versión de prueba'),el('p',{},'Esta lista se guarda y se ve igual en todos tus dispositivos donde abras Claude. Para que tu familia la use sin cuenta, desde la etiqueta NFC, hay que subir la web a su propia dirección.')));
  if(modo==='sin')F.push(el('div',{className:'box y'},el('h2',{},'Lista sin compartir'),el('p',{},'Ahora mismo solo se guarda en este dispositivo. Abre esta página con tu sesión de Claude iniciada.')));
@@ -242,17 +249,17 @@ function fam(){const F=[hnom()];
    el('li',{},'En la pestaña «Reglas», borra lo que haya, pega esto y pulsa «Publicar»:',el('pre',{tabIndex:0,style:'margin:8px 0'},REGLAS),el('button',{className:'b',type:'button',onclick:()=>copiar(REGLAS)},'Copiar reglas')),
    el('li',{},'En la pestaña «Datos», copia la dirección que empieza por https:// y pégala aquí.')),
    el('form',{onsubmit:crear},el('label',{htmlFor:'fu'},'Dirección de la base de datos'),el('div',{className:'ln'},el('input',{id:'fu',type:'url',placeholder:'https://….firebasedatabase.app'}),el('button',{className:'b p',id:'fb'},'Crear')),el('p',{id:'fm2',role:'alert',style:'margin-top:8px'}))))}
- $('fam').replaceChildren(...F)}
+ $('fam').replaceChildren(...F);pintaGente()}
 async function crear(e){e.preventDefault();const h=leeUrl($('fu').value),m=t=>$('fm2').textContent=t;if(!h)return m('Esa dirección no es de Realtime Database. Debe acabar en firebasedatabase.app o firebaseio.com.');
  const L=leeHash(h+'_'+rid(20)),u=`https://${L.host}/l/${L.id}`;m('Comprobando…');
  try{const r=await fetch(u+'/i/prueba00.json',{method:'PUT',body:'{"n":"prueba"}'});if(r.status===401||r.status===403)return m('La base no deja escribir. Revisa que has pegado las reglas y pulsado «Publicar».');if(!r.ok)return m('La base ha respondido con un error. Revisa la dirección.');await fetch(u+'/i/prueba00.json',{method:'DELETE'})}catch{return m('No se ha podido conectar. Revisa la dirección y tu conexión.')}
  const v=LS.g('local',{});for(const t of['i','h','f'])for(const k in v[t]||{})await fetch(`${u}/${t}/${k}.json`,{method:'PUT',body:JSON.stringify(v[t][k])}).catch(()=>{});
  LS.s('tab','fam');location.hash=L.h+'_'+L.id;location.reload()}
-const quien=()=>{$('quien').hidden=!!yo};$('quien').onsubmit=e=>{e.preventDefault();yo=$('nom').value.trim();if(yo){LS.s('yo',yo);quien();fam();$('add').focus()}};
+const quien=()=>{$('quien').hidden=!!yo};$('quien').onsubmit=e=>{e.preventDefault();if($('nom').value.trim()){soy($('nom').value);$('add').focus()}};
 const tab=t=>{document.body.dataset.t=t;LS.s('tab',t);for(const b of document.querySelectorAll('nav button'))b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')};
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{tab(b.dataset.t);scrollTo(0,0)};
 
-const arranca=(m,s)=>{modo=m;store=s;fam();s.start(d=>{T={i:d.i||{},h:d.h||{},f:d.f||{}};listo=true;pinta()})};
+const arranca=(m,s)=>{modo=m;store=s;fam();s.start(d=>{T={i:d.i||{},h:d.h||{},f:d.f||{}};listo=true;if(yo&&LS.g('reg')!==(enlace||modo)){LS.s('reg',enlace||modo);if(!T.h[uk(yo)])setTimeout(()=>store.put('h',uk(yo),{n:yo,u:1,t:Date.now()}),1500)}pinta()});navigator.storage?.persist?.().catch(()=>{})};
 tab(['lista','fav','cat','fam'].includes(LS.g('tab'))?LS.g('tab'):'lista');quien();pinta();cat();fam();
 if(self.claude?.use)claude.use('db').then(db=>arranca(db?'claude':'sin',db?almClaude(db):almLocal()),()=>arranca('sin',almLocal()));
 else{let L=leeHash(location.hash)||leeHash(LS.g('ultima',''));if(L){const x=L.h+'_'+L.id;LS.s('ultima',x);if(location.hash!=='#'+x)history.replaceState(null,'','#'+x);enlace=location.href.split('#')[0].replace(/index\.html$/,'')+'#'+x;arranca('fire',almFire(L.host,L.id))}else{arranca('local',almLocal())}
