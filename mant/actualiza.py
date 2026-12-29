@@ -21,7 +21,7 @@ K=['tienda','pasillo','nombre','marca','formato','kcal','grasas','saturadas','hi
 P=[dict(zip(K,r+['']*(len(K)-len(r)))) for r in D]
 kid=lambda p:f"{p['tienda']}|{p['codigo']}"
 for p in P:
-    e=EST['prod'].get(kid(p),{});p['refs']=e.get('r',[]);p['falta']=e.get('f','');p['foto']=e.get('foto',p['im']>=EST['nemo'])
+    e=EST['prod'].get(kid(p),{});p['refs']=e.get('r',[]);p['falta']=e.get('f','');p['web']=e.get('v','');p['foto']=e.get('foto',p['im']>=EST['nemo'])
 # 1. listados de hoy
 def txt(b): return (gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b).decode('utf8','replace')
 ma=txt(baja('https://tienda.mercadona.es/sitemap.xml'));bo=txt(baja('https://www.bonarea-online.com/sitemap.xml'));al=txt(baja('https://www.aldi.es/sitemaps/.aldi-nord-sitemap-products.xml'));li=txt(baja('https://www.lidl.es/p/export/ES/es/product_sitemap.xml.gz'))
@@ -40,7 +40,7 @@ for p in P:
     if any(r in L[s] for r in p['refs']):
         if p['falta']: vuelven.append(p)
         p['falta']='';p['estado']=1;Q.append(p)
-    elif s=='Lidl' and p['codigo'][0].isdigit(): p['refs']=[];p['falta']='';p['estado']=0;Q.append(p) # Lidl solo ensena ofertas: decide Open Food Facts (paso 4)
+    elif s=='Lidl' and p['codigo'][0].isdigit(): p['refs']=[];p['falta']='';p['estado']=0;p['web']=INFO['comprobado'];Q.append(p) # Lidl solo ensena ofertas: decide Open Food Facts (paso 4)
     else:
         # 'falta' guarda la fecha en que se echo en falta por primera vez
         if not p['falta']: p['falta']=HOY;p['estado']=3;marcados.append(p);Q.append(p)
@@ -131,7 +131,7 @@ for o in lidln:
     if pa=='Otros' or re.search(BAZ,slug(o['nombre'])): continue
     p=dict(tienda=1,pasillo=A.index(pa),nombre=o['nombre'],marca=m,formato=o['q'],kcal=None,grasas=None,saturadas=None,hidratos=None,azucares=None,proteinas=None,sal=None,nutri='',codigo=o['code'],im=0,rank=9000,estado=0,alta=MES,refs=[],falta='',foto=False,off=[(3,o)]);porclave[k]=p;nuevos.append(p)
 if nl>200000:
-    cad=[p for p in P if p['estado']==0 and p['codigo'] in {**lidlv,**aldiv} and p['codigo'] not in refr];x={id(p) for p in cad};fuera+=cad;P=[p for p in P if id(p) not in x]
+    cad=[p for p in P if p['estado']==0 and p['codigo'] in {**lidlv,**aldiv} and p['codigo'] not in refr and not (p.get('web') and (datetime.date.fromisoformat(HOY)-datetime.date.fromisoformat(p['web'])).days<365)] # un año de margen desde que salio en la web;x={id(p) for p in cad};fuera+=cad;P=[p for p in P if id(p) not in x]
 else: aviso.append('Open Food Facts ha venido incompleto; no se ha retirado nada de Lidl sin confirmar.')
 nuevos=[p for p in nuevos if not p.get('dudoso') or p.get('off')]
 P+=nuevos
@@ -195,7 +195,7 @@ if len(P)<.8*len(D): raise SystemExit(f'ERROR: el catalogo bajaria de {len(D)} a
 e=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))
 def fila_(p): r=[p[k] for k in K];return r if r[-1] else r[:-1]
 open(OUT+'/productos.json','w',encoding='utf8').write('[\n'+',\n'.join(e(fila_(p)) for p in P)+'\n]')
-EST['prod']={kid(p):{**({'r':p['refs']} if p['refs'] else {}),**({'f':p['falta']} if p['falta'] else {}),**({'foto':True} if p['foto'] else {})} for p in P if p['tienda']<4}
+EST['prod']={kid(p):{**({'r':p['refs']} if p['refs'] else {}),**({'f':p['falta']} if p['falta'] else {}),**({'v':p['web']} if p.get('web') else {}),**({'foto':True} if p['foto'] else {})} for p in P if p['tienda']<4}
 for s in L:
     if s not in parada: EST['conocidas'][s]=sorted(L[s])
 open(OUT+'/estado.json','w',encoding='utf8').write(e(EST))
