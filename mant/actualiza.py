@@ -27,6 +27,7 @@ def txt(b): return (gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b).decode('utf
 ma=txt(baja('https://tienda.mercadona.es/sitemap.xml'));bo=txt(baja('https://www.bonarea-online.com/sitemap.xml'));al=txt(baja('https://www.aldi.es/sitemaps/.aldi-nord-sitemap-products.xml'));li=txt(baja('https://www.lidl.es/p/export/ES/es/product_sitemap.xml.gz'))
 L={'Mercadona':{m[1]:m[2] for m in re.finditer(r'/product/([\d.]+)/([^<]+)',ma)},'bonÀrea':{m[2]:m[1] for m in re.finditer(r'/producto/([^/<]+)/13_(\w+)<',bo)},
  'Aldi':{m[2]:m[1] for m in re.finditer(r'/producto/([^<]+?)-(\d+)\.html',al)},'Lidl':{m[2]:m[1] for m in re.finditer(r'/p/([^/<]+)/p(\d+)',li)}}
+APARATOS=r'^(ariete|graef|zenker|silvercrest|ernesto|parkside|livarno|tefal|moulinex|bosch|philips|taurus|cecotec|braun|delonghi|krups|wmf|bra|monolith|grillmeister|tupperware)(-|$)|(^|-)(hornos?-(para|electrico|de-(pizza|sobremesa))|espumador|cuecehuevos|exprimidor|molinillo|picadora|licuadora|yogurtera|panificadora|fermentadora|freidora|moldes?-(para|de-(silicona|reposteria|horno))|cajas-para|dispensador|cortador|pelador|parrilla|barbacoa-(de|electrica)|\d+-w)(-|$)'
 aviso=[];parada=set()
 for s in L:
     a,b=len(EST['conocidas'].get(s,[])),len(L[s]);print(s,'antes',a,'ahora',b)
@@ -39,6 +40,7 @@ for p in P:
     if any(r in L[s] for r in p['refs']):
         if p['falta']: vuelven.append(p)
         p['falta']='';p['estado']=1;Q.append(p)
+    elif s=='Lidl' and p['codigo'][0].isdigit(): p['refs']=[];p['falta']='';p['estado']=0;Q.append(p) # Lidl solo ensena ofertas: decide Open Food Facts (paso 4)
     else:
         # 'falta' guarda la fecha en que se echo en falta por primera vez
         if not p['falta']: p['falta']=HOY;p['estado']=3;marcados.append(p);Q.append(p)
@@ -57,7 +59,7 @@ for s in L:
     for r,sl in L[s].items():
         if r in con: continue
         if s=='Mercadona' and re.search(MAKE,sl): continue
-        if s in('Aldi','Lidl') and re.search(BAZ,sl) or re.search(BAZ2,sl): continue
+        if s in('Aldi','Lidl') and (re.search(BAZ,sl) or re.search(APARATOS,sl)) or re.search(BAZ2,sl): continue
         b,q=base(sl,s);m=''
         if s=='Mercadona':
             m=next((v for k,v in(('hacendado','Hacendado'),('deliplus','Deliplus'),('bosque-verde','Bosque Verde'),('compy','Compy')) if re.search(rf'(^|-){k}(-|$)',b)),'');b=re.sub(r'(^|-)(hacendado|deliplus|bosque-verde|compy)(?=-|$)','',b).strip('-') or b
