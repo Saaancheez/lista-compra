@@ -21,7 +21,7 @@ K=['tienda','pasillo','nombre','marca','formato','kcal','grasas','saturadas','hi
 P=[dict(zip(K,r+['']*(len(K)-len(r)))) for r in D]
 kid=lambda p:f"{p['tienda']}|{p['codigo']}"
 for p in P:
-    e=EST['prod'].get(kid(p),{});p['refs']=e.get('r',[]);p['falta']=e.get('f',0);p['foto']=e.get('foto',p['im']>=EST['nemo'])
+    e=EST['prod'].get(kid(p),{});p['refs']=e.get('r',[]);p['falta']=e.get('f','');p['foto']=e.get('foto',p['im']>=EST['nemo'])
 # 1. listados de hoy
 def txt(b): return (gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b).decode('utf8','replace')
 ma=txt(baja('https://tienda.mercadona.es/sitemap.xml'));bo=txt(baja('https://www.bonarea-online.com/sitemap.xml'));al=txt(baja('https://www.aldi.es/sitemaps/.aldi-nord-sitemap-products.xml'));li=txt(baja('https://www.lidl.es/p/export/ES/es/product_sitemap.xml.gz'))
@@ -31,18 +31,19 @@ aviso=[];parada=set()
 for s in L:
     a,b=len(EST['conocidas'].get(s,[])),len(L[s]);print(s,'antes',a,'ahora',b)
     if b<.75*a: parada.add(s);aviso.append(f'{s}: el listado ha caído de {a} a {b} productos; no se ha tocado esta tienda, revisar la dirección del listado.')
-# 2. lo que ya no esta: primer mes se marca, segundo mes seguido se quita
+# 2. lo que ya no esta: primero se marca; si a los 25 dias o mas sigue sin estar, se quita
 fuera=[];marcados=[];vuelven=[];Q=[]
 for p in P:
     s=S[p['tienda']]
     if s not in L or s in parada or not p['refs']: Q.append(p);continue
     if any(r in L[s] for r in p['refs']):
         if p['falta']: vuelven.append(p)
-        p['falta']=0;p['estado']=1;Q.append(p)
+        p['falta']='';p['estado']=1;Q.append(p)
     else:
-        p['falta']+=1
-        if p['falta']>=2: fuera.append(p)
-        else: p['estado']=3;marcados.append(p);Q.append(p)
+        # 'falta' guarda la fecha en que se echo en falta por primera vez
+        if not p['falta']: p['falta']=HOY;p['estado']=3;marcados.append(p);Q.append(p)
+        elif (datetime.date.fromisoformat(HOY)-datetime.date.fromisoformat(p['falta'])).days>=25: fuera.append(p)
+        else: p['estado']=3;Q.append(p)
 P=Q
 # 3. referencias nuevas
 LB=set(EST['marcas_lidl']);SUST={}
@@ -67,8 +68,8 @@ for s in L:
         if s=='Lidl' and (pa in('Otros','Bebé','Agua, refrescos y zumos') or (not m and pa in('Higiene y hogar','Mascotas')) or mm=='lupilu'): continue
         dudoso=s=='Aldi' and pa=='Otros'
         k=clave(s,n,m)
-        if k in porclave: porclave[k]['refs'].append(r);porclave[k]['falta']=0;porclave[k]['estado']=1;continue
-        p=dict(tienda=S.index(s),pasillo=A.index(pa),nombre=n,marca=m,formato=q[:28],kcal=None,grasas=None,saturadas=None,hidratos=None,azucares=None,proteinas=None,sal=None,nutri='',codigo='ref'+slug(s)+r,im=0,rank=9000,estado=1,alta=MES,refs=[r],falta=0,foto=False,dudoso=dudoso)
+        if k in porclave: porclave[k]['refs'].append(r);porclave[k]['falta']='';porclave[k]['estado']=1;continue
+        p=dict(tienda=S.index(s),pasillo=A.index(pa),nombre=n,marca=m,formato=q[:28],kcal=None,grasas=None,saturadas=None,hidratos=None,azucares=None,proteinas=None,sal=None,nutri='',codigo='ref'+slug(s)+r,im=0,rank=9000,estado=1,alta=MES,refs=[r],falta='',foto=False,dudoso=dudoso)
         porclave[k]=p;nuevos.append(p)
 # 4. Open Food Facts: fotos y valores para lo nuevo y para lo que aun no tiene foto
 csvf=os.environ.get('OFFCSV') or DIR+'/off.csv.gz'
@@ -126,7 +127,7 @@ for o in lidln:
     if k in porclave: continue
     pa=pasillo(o['nombre'],cat(o['nombre'],''))
     if pa=='Otros' or re.search(BAZ,slug(o['nombre'])): continue
-    p=dict(tienda=1,pasillo=A.index(pa),nombre=o['nombre'],marca=m,formato=o['q'],kcal=None,grasas=None,saturadas=None,hidratos=None,azucares=None,proteinas=None,sal=None,nutri='',codigo=o['code'],im=0,rank=9000,estado=0,alta=MES,refs=[],falta=0,foto=False,off=[(3,o)]);porclave[k]=p;nuevos.append(p)
+    p=dict(tienda=1,pasillo=A.index(pa),nombre=o['nombre'],marca=m,formato=o['q'],kcal=None,grasas=None,saturadas=None,hidratos=None,azucares=None,proteinas=None,sal=None,nutri='',codigo=o['code'],im=0,rank=9000,estado=0,alta=MES,refs=[],falta='',foto=False,off=[(3,o)]);porclave[k]=p;nuevos.append(p)
 if nl>200000:
     cad=[p for p in P if p['estado']==0 and p['codigo'] in {**lidlv,**aldiv} and p['codigo'] not in refr];x={id(p) for p in cad};fuera+=cad;P=[p for p in P if id(p) not in x]
 else: aviso.append('Open Food Facts ha venido incompleto; no se ha retirado nada de Lidl sin confirmar.')
